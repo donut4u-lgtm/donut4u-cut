@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>donut4u Cut</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0f1013;color:#f4f4f5;font-family:system-ui,sans-serif;max-width:520px;margin:auto;padding:12px}
+h1{font-size:22px;margin:0}h1 span{color:#c6f432}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+button,.btn{min-height:44px;border:0;border-radius:12px;background:#2a2c34;color:#f4f4f5;font:600 14px system-ui;padding:0 14px}
+.go{background:#c6f432;color:#14170a}
+button:disabled{opacity:.4}
+canvas{display:block;margin:auto;max-width:100%;max-height:48vh;background:#000;border-radius:12px}
+.row{display:flex;gap:8px;align-items:center;margin-top:10px}
+.row>*{flex:1}
+#timeline{display:flex;gap:4px;overflow-x:auto;padding:4px 0;margin-top:10px}
+#timeline button{flex:none;min-width:80px;height:56px;border:2px solid transparent}
+#timeline button.on{border-color:#c6f432}
+label{font-size:13px;color:#b4b4bd;display:block;margin-top:10px}
+input[type=range],input[type=text],select{width:100%}
+input[type=text],select{min-height:44px;border-radius:10px;border:1px solid #44464f;background:#1a1b20;color:#f4f4f5;padding:0 10px;font-size:15px}
+input[type=file]{display:none}
+.btn{display:flex;align-items:center;justify-content:center;margin:0;color:#f4f4f5}
+.btn.go{color:#14170a}
+#msg{font-size:13px;color:#b4b4bd;min-height:18px;margin:10px 0}
+a{color:#c6f432}
+</style>
+</head>
+<body>
+<header><h1>donut4u <span>Cut</span></h1><button id="export" class="go">Export</button></header>
+<canvas id="cv" width="720" height="1280"></canvas>
+<div class="row"><button id="play">Play</button><input id="seek" type="range" min="0" max="0" step="0.05" value="0" aria-label="Position" style="flex:3"></div>
+<div id="time" style="text-align:center;font-size:13px">0.0 / 0.0 s</div>
+<div id="timeline"></div>
+<div class="row">
+<label class="btn go">+ Video or photo<input id="add" type="file" accept="video/*,image/*" multiple></label>
+<label class="btn">+ Music<input id="music" type="file" accept="audio/*"></label>
+</div>
+<p id="msg">Add a video or photo to start.</p>
+<div id="tools" hidden>
+<div class="row"><button id="split">Split</button><button id="left">Move left</button><button id="right">Move right</button><button id="del">Delete</button></div>
+<label>Start (trim) <span id="vin"></span><input id="in" type="range" min="0" step="0.1"></label>
+<label>End (trim) <span id="vout"></span><input id="out" type="range" min="0" step="0.1"></label>
+<label>Speed<select id="speed"><option value="0.5">0.5x slow</option><option value="1">1x normal</option><option value="1.5">1.5x</option><option value="2">2x fast</option></select></label>
+<label>Filter<select id="filter"><option value="none">None</option><option value="grayscale(1)">Black and white</option><option value="sepia(.8)">Old photo</option><option value="brightness(1.2) saturate(1.2)">Bright</option><option value="contrast(1.3) saturate(1.3)">Strong color</option><option value="hue-rotate(-15deg) saturate(1.3)">Warm</option><option value="blur(4px)">Blur</option></select></label>
+<label>Text on this clip<input id="text" type="text" placeholder="Type here"></label>
+<div class="row"><select id="pos" aria-label="Text position"><option value="0.12">Text top</option><option value="0.5">Text middle</option><option value="0.85" selected>Text bottom</option></select><input id="color" type="color" value="#ffffff" aria-label="Text color" style="height:44px"></div>
+<label>Clip volume<input id="vol" type="range" min="0" max="1" step="0.05"></label>
+</div>
+<label>Music volume<input id="mvol" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+<label>Screen shape<select id="ratio"><option value="720x1280">9:16 tall</option><option value="720x720">1:1 square</option><option value="1280x720">16:9 wide</option></select></label>
+<p id="result"></p>
+<div id="bin" aria-hidden="true" style="position:fixed;left:0;bottom:0;width:2px;height:2px;overflow:hidden;opacity:.01;pointer-events:none"></div>
+<p id="info" style="font-size:12px;color:#b4b4bd"></p>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('cv'),g=cv.getContext('2d');
+let clips=[],sel=-1,t=0,playing=false,last=0,cur=null,music=null,recorder=null;
+let ac=null,recOut=null,musicGain=null;
+
+function say(text){$('msg').textContent=text;}
+function blocked(what,err){say(what+' cannot play: '+err.name+'. '+err.message);}
+function makeVideo(url){
+  const el=document.createElement('video');
+  el.playsInline=true;el.preload='auto';el.src=url;
+  el.onseeked=el.onloadeddata=()=>{if(!playing)draw();};
+  $('bin').appendChild(el);
+  return el;
+}
+// Sound goes through the mixer only when saving, so normal playback stays simple.
+function audio(){
+  if(!ac){
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    recOut=ac.createMediaStreamDestination();
+    musicGain=ac.createGain();
+    musicGain.gain.value=+$('mvol').value;
+    musicGain.connect(ac.destination);musicGain.connect(recOut);
+  }
+  clips.forEach(c=>{
+    if(c.video&&!c.media.gain){
+      const gn=ac.createGain();
+      ac.createMediaElementSource(c.media.el).connect(gn);
+      gn.connect(ac.destination);gn.connect(recOut);
+      c.media.gain=gn;
+    }
+  });
+  if(music&&!music.wired){ac.createMediaElementSource(music).connect(musicGain);music.wired=true;}
+  ac.resume();
+}
+const len=c=>(c.out-c.in)/c.speed;
+const total=()=>clips.reduce((s,c)=>s+len(c),0);
+function at(time){
+  let s=0;
+  for(let i=0;i<clips.length;i++){
+    const d=len(clips[i]);
+    if(time<s+d||i===clips.length-1)return{c:clips[i],i,start:s,local:Math.min(time-s,d)};
+    s+=d;
+  }
+  return null;
+}
+function load(file){
+  return new Promise((ok,fail)=>{
+    const url=URL.createObjectURL(file);
+    const video=file.type.startsWith('video')||/\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(file.name);
+    const el=video?makeVideo(url):new Image();
+    const base={video,media:{el},in:0,speed:1,filter:'none',text:'',pos:.85,color:'#ffffff',vol:1};
+    const timer=setTimeout(()=>fail(new Error(file.name+' (took too long)')),20000);
+    el.onerror=()=>{clearTimeout(timer);fail(new Error(file.name+(el.error?' (error '+el.error.code+')':'')));};
+    if(video){
+      el.onloadedmetadata=()=>{
+        clearTimeout(timer);
+        const d=isFinite(el.duration)&&el.duration>0?el.duration:10;
+        el.currentTime=0.01;
+        ok({...base,out:d,max:d});
+      };
+      el.load();
+    }else{
+      el.onload=()=>{clearTimeout(timer);ok({...base,out:3,max:15});};
+      el.src=url;
+    }
+  });
+}
+function draw(){
+  g.filter='none';g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height);
+  const p=at(t);if(!p)return;
+  const c=p.c,el=c.media.el;
+  const w=c.video?el.videoWidth:el.naturalWidth,h=c.video?el.videoHeight:el.naturalHeight;
+  if(w&&h){
+    const k=Math.min(cv.width/w,cv.height/h);
+    g.filter=c.filter;
+    g.drawImage(el,(cv.width-w*k)/2,(cv.height-h*k)/2,w*k,h*k);
+    g.filter='none';
+  }
+  if(c.text){
+    let size=64;
+    g.font='bold '+size+'px system-ui';
+    const wide=g.measureText(c.text).width,max=cv.width-60;
+    if(wide>max){size=Math.floor(size*max/wide);g.font='bold '+size+'px system-ui';}
+    g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';
+    g.lineWidth=8;g.strokeStyle='#000';g.fillStyle=c.color;
+    g.strokeText(c.text,cv.width/2,cv.height*c.pos);
+    g.fillText(c.text,cv.width/2,cv.height*c.pos);
+  }
+}
+function sync(force){
+  const p=at(t);
+  clips.forEach(c=>{if(c.video&&(!p||c.media.el!==p.c.media.el))c.media.el.pause();});
+  if(!p)return;
+  const c=p.c;
+  if(c.video){
+    const el=c.media.el,want=c.in+p.local*c.speed;
+    el.playbackRate=c.speed;
+    if(c.media.gain){el.volume=1;c.media.gain.gain.value=c.vol;}else el.volume=c.vol;
+    if(force||cur!==c||Math.abs(el.currentTime-want)>0.4)el.currentTime=Math.min(want,c.max-0.01);
+    if(playing&&el.paused)el.play().catch(e=>{if(e.name!=='AbortError'){blocked('Video',e);stop();}});
+  }
+  cur=c;
+}
+function ui(){
+  $('seek').max=total();$('seek').value=t;
+  $('time').textContent=t.toFixed(1)+' / '+total().toFixed(1)+' s';
+  $('play').textContent=playing?'Pause':'Play';
+}
+function tick(now){
+  if(!playing)return;
+  t+=Math.max(0,now-last)/1000;last=now;
+  if(t>=total()){t=total();draw();stop();return;}
+  sync();draw();ui();
+  requestAnimationFrame(tick);
+}
+function start(){
+  if(!clips.length){say('Add a video or photo first, then press Play.');return;}
+  if(ac)ac.resume();
+  if(t>=total()-0.05)t=0;
+  playing=true;cur=null;
+  if(music){music.currentTime=music.duration?t%music.duration:0;music.loop=true;music.volume=music.wired?1:+$('mvol').value;music.play().catch(e=>blocked('Music',e));}
+  sync(true);
+  last=performance.now();ui();
+  requestAnimationFrame(tick);
+}
+function stop(){
+  playing=false;
+  clips.forEach(c=>c.video&&c.media.el.pause());
+  if(music)music.pause();
+  if(recorder&&recorder.state!=='inactive')recorder.stop();
+  ui();
+}
+function show(){
+  const bar=$('timeline');bar.innerHTML='';
+  clips.forEach((c,i)=>{
+    const b=document.createElement('button');
+    b.textContent=(c.video?'Video ':'Photo ')+(i+1)+' · '+len(c).toFixed(1)+'s';
+    if(i===sel)b.className='on';
+    b.onclick=()=>{if(recorder)return;stop();sel=i;t=clips.slice(0,i).reduce((s,x)=>s+len(x),0);refresh();};
+    bar.appendChild(b);
+  });
+  const c=clips[sel];
+  $('tools').hidden=!c;
+  if(c){
+    $('in').max=$('out').max=c.max;
+    $('in').value=c.in;$('out').value=c.out;
+    $('vin').textContent=c.in.toFixed(1)+'s';$('vout').textContent=c.out.toFixed(1)+'s';
+    ['speed','filter','text','pos','color','vol'].forEach(k=>{if(document.activeElement!==$(k))$(k).value=c[k];});
+  }
+}
+function refresh(){t=Math.min(t,total());show();sync(true);draw();ui();}
+
+$('add').onchange=async e=>{
+  stop();
+  const files=[...e.target.files];e.target.value='';
+  for(const f of files){
+    $('msg').textContent='Loading '+f.name+'...';
+    try{clips.push(await load(f));sel=clips.length-1;$('msg').textContent='Tap a clip to edit it.';}
+    catch(err){$('msg').textContent='This phone browser cannot open '+err.message;}
+  }
+  if(clips.length)t=clips.slice(0,sel).reduce((s,x)=>s+len(x),0);
+  refresh();
+};
+$('music').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  stop();
+  music=new Audio(URL.createObjectURL(f));
+  music.onerror=()=>say('This browser cannot open the music file '+f.name);
+  say('Music added: '+f.name+'. Press Play to hear it.');
+};
+$('play').onclick=()=>{
+  if(!clips.length&&music){if(music.paused){music.play().catch(e=>blocked('Music',e));}else music.pause();return;}
+  playing?stop():start();
+};
+$('seek').oninput=e=>{const v=+e.target.value;stop();t=v;const p=at(t);if(p)sel=p.i;refresh();};
+$('split').onclick=async()=>{
+  stop();
+  const p=at(t);if(!p)return;
+  if(p.local<0.2||len(p.c)-p.local<0.2){$('msg').textContent='Move the position slider inside a clip first.';return;}
+  const c=p.c,cut=c.in+p.local*c.speed;
+  const second={...c,in:cut};
+  c.out=cut;
+  if(c.video){
+    second.media={el:makeVideo(c.media.el.src)};
+  }
+  clips.splice(p.i+1,0,second);sel=p.i+1;
+  if(second.video)second.media.el.onloadeddata=()=>refresh();
+  refresh();
+};
+$('del').onclick=()=>{stop();clips.splice(sel,1);sel=Math.min(sel,clips.length-1);refresh();};
+function move(step){
+  const j=sel+step;if(j<0||j>=clips.length)return;
+  stop();[clips[sel],clips[j]]=[clips[j],clips[sel]];sel=j;
+  t=clips.slice(0,sel).reduce((s,x)=>s+len(x),0);refresh();
+}
+$('left').onclick=()=>move(-1);
+$('right').onclick=()=>move(1);
+['in','out','speed','filter','text','pos','color','vol'].forEach(k=>{
+  $(k).oninput=e=>{
+    const c=clips[sel];if(!c)return;
+    stop();
+    let v=e.target.value;
+    if(['in','out','speed','pos','vol'].includes(k))v=+v;
+    if(k==='in')v=Math.min(v,c.out-0.2);
+    if(k==='out')v=Math.max(v,c.in+0.2);
+    c[k]=v;
+    const s=clips.slice(0,sel).reduce((a,x)=>a+len(x),0);
+    t=k==='out'?s+len(c)-0.05:s;
+    refresh();
+  };
+});
+$('mvol').oninput=e=>{const v=+e.target.value;if(musicGain)musicGain.gain.value=v;if(music&&!music.wired)music.volume=v;};
+$('ratio').onchange=e=>{stop();[cv.width,cv.height]=e.target.value.split('x').map(Number);draw();};
+$('export').onclick=()=>{
+  if(recorder){return;}
+  if(!clips.length){$('msg').textContent='Add a video or photo first.';return;}
+  if(!window.MediaRecorder||!cv.captureStream){$('msg').textContent='This browser cannot save video. Try Chrome.';return;}
+  stop();audio();t=0;sync(true);draw();
+  const stream=new MediaStream([...cv.captureStream(30).getVideoTracks(),...recOut.stream.getAudioTracks()]);
+  const type=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
+  const parts=[];
+  recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:6000000});
+  recorder.ondataavailable=e=>e.data.size&&parts.push(e.data);
+  recorder.onstop=()=>{
+    const ext=type.includes('mp4')?'mp4':'webm';
+    const url=URL.createObjectURL(new Blob(parts,{type}));
+    recorder=null;$('export').disabled=false;
+    $('msg').textContent='Done.';
+    $('result').innerHTML='<a class="btn go" download="donut4u-cut.'+ext+'" href="'+url+'">Save video to phone</a>';
+    $('result').scrollIntoView();
+  };
+  $('export').disabled=true;$('result').innerHTML='';
+  $('msg').textContent='Saving... keep this screen open until it says Done.';
+  recorder.start(500);
+  start();
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing){if(recorder)$('msg').textContent='Saving stopped early. Keep the screen open and export again.';stop();}});
+draw();
+$('info').textContent='Version 1.1 · opened from: '+location.protocol;
+window.onerror=m=>say('App error: '+m);
+</script>
+</body>
+</html>
