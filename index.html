@@ -18,9 +18,16 @@ button:disabled{opacity:.4}
 header{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;gap:8px}
 h1{font-size:17px;margin:0}h1 span,h2 span{color:#c6f432}
 #saved{font-size:11px;color:#b4b4bd;flex:1;text-align:right}
-#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
 canvas{max-width:100%;max-height:100%;background:#000;touch-action:none}
-#msg{font-size:12px;color:#c6f432;text-align:center;min-height:16px;margin:3px 8px}
+#msg{font-size:11px;color:#c6f432;text-align:center;margin:0;position:absolute;left:8px;right:8px;bottom:0;text-shadow:0 0 4px #000,0 0 4px #000;pointer-events:none}
+.paneled header{padding:2px 10px}
+.paneled header button{min-height:36px}
+.paneled #bar{padding:2px 10px}
+.paneled #bar button,.paneled #bar .btn{min-height:36px}
+.paneled #timeline{height:96px;padding:2px 0}
+.paneled nav{padding:2px 6px}
+.paneled nav button{height:46px}
 #bar{display:flex;justify-content:space-between;align-items:center;padding:2px 10px 6px;gap:8px}
 #time{font-size:12px;color:#b4b4bd}
 #wrap{position:relative;background:#141519;flex:none}
@@ -33,7 +40,7 @@ canvas{max-width:100%;max-height:100%;background:#000;touch-action:none}
 #lanes .empty{background:#24252b;color:#b4b4bd}
 #lanes .on{border-color:#fff}
 #head{position:absolute;left:50%;top:2px;bottom:2px;width:2px;background:#fff;pointer-events:none}
-.panel{padding:8px 10px;max-height:30vh;overflow-y:auto;background:#141519;flex:none}
+.panel{padding:8px 10px;max-height:23vh;overflow-y:auto;background:#141519;flex:none}
 .row{display:flex;gap:8px;margin-bottom:8px}.row>*{flex:1;min-width:0}
 label{display:block;font-size:12px;color:#b4b4bd;margin-bottom:8px}
 label.btn{display:flex;color:#f4f4f5;font-size:13px}
@@ -76,12 +83,11 @@ nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stro
 <div id="phone" hidden><p>On Android phones and tablets, use the donut4u Cut app.</p><p>Tap the button below, open the downloaded file, then tap Install.</p></div>
 <a id="apk" class="btn" href="donut4u-cut.apk" download="donut4u-cut.apk" style="margin-top:10px">⬇ Download Android app (APK)</a>
 <button id="install" hidden>Install app on this phone</button>
-<p id="how">To install: tap the browser menu ⋮, then "Add to Home screen" or "Install app". · v13</p>
+<p id="how">To install: tap the browser menu ⋮, then "Add to Home screen" or "Install app". · v14</p>
 </div>
 
 <header><button id="back" aria-label="Home">‹</button><h1>donut4u <span>Cut</span></h1><span id="saved"></span><button id="export" class="go">Export</button></header>
-<div id="stage"><canvas id="cv" width="720" height="1280"></canvas></div>
-<p id="msg"></p>
+<div id="stage"><canvas id="cv" width="720" height="1280"></canvas><p id="msg"></p></div>
 <div id="bar"><button id="play">Play</button><span id="time">0.0 / 0.0 s</span><button id="undo" disabled>Undo</button><label class="btn go" style="color:#14170a;font-size:22px" aria-label="Add video or photo">+<input id="add" type="file" accept="video/*,image/*" multiple></label></div>
 <div id="wrap"><div id="timeline"><div id="lanes"></div></div><div id="head"></div></div>
 
@@ -617,14 +623,23 @@ async function pick(input,fn){
   };
 }
 pick($('add'),async list=>{
+  const empty=!clips.length;
   remember();
   for(const f of list){
     say('Loading '+f.name+'…');
     try{clips.push(await newClip(f));sel=clips.length-1;say('Swipe the timeline to move. Tap a bar to edit it.');}
     catch(e){say('Cannot open '+f.name+' ('+e.message+').');}
   }
+  if(empty&&clips.length)matchShape(clips[0]);
   t=startOf(Math.max(0,sel));refresh();
 });
+function matchShape(c){
+  const w=c.video?c.el.videoWidth:c.el.naturalWidth,h=c.video?c.el.videoHeight:c.el.naturalHeight;
+  if(!w||!h)return;
+  const gap=v=>{const[a,b]=v.split('x').map(Number);return Math.abs(Math.log((w/h)/(a/b)));};
+  const best=[...$('ratio').options].map(o=>o.value).sort((a,b)=>gap(a)-gap(b))[0];
+  $('ratio').value=best;proj.ratio=best;setRatio(best);
+}
 async function addTrack(file,kind,name,at0,known){
   const key=addFile(file,name),el=new Audio(files.get(key).url);
   $('bin').appendChild(el);
@@ -899,6 +914,7 @@ const ICONS={edit:['Edit','M6 6l12 12M18 6L6 18'],audio:['Audio','M9 18V5l10-2v1
 function openPanel(id){
   document.querySelectorAll('.panel').forEach(p=>p.hidden=p.id!=='p-'+id);
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.id==='n-'+id));
+  document.body.classList.toggle('paneled',!!id);
 }
 Object.entries(ICONS).forEach(([id,[name,d]])=>{
   const b=document.createElement('button');b.id='n-'+id;
