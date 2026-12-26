@@ -73,10 +73,10 @@ nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stro
 <button id="new" class="go">+ New project</button>
 <p id="count"></p><div id="list"></div>
 <button id="proOpen">★ Get Pro</button>
-<div id="phone" hidden><p>On Android phones, use the donut4u Cut app.</p><p>Tap the button below, open the downloaded file, then tap Install.</p></div>
+<div id="phone" hidden><p>On Android phones and tablets, use the donut4u Cut app.</p><p>Tap the button below, open the downloaded file, then tap Install.</p></div>
 <a id="apk" class="btn" href="donut4u-cut.apk" download="donut4u-cut.apk" style="margin-top:10px">⬇ Download Android app (APK)</a>
 <button id="install" hidden>Install app on this phone</button>
-<p id="how">To install: tap the browser menu ⋮, then "Add to Home screen" or "Install app". · v11</p>
+<p id="how">To install: tap the browser menu ⋮, then "Add to Home screen" or "Install app". · v12</p>
 </div>
 
 <header><button id="back" aria-label="Home">‹</button><h1>donut4u <span>Cut</span></h1><span id="saved"></span><button id="export" class="go">Export</button></header>
@@ -1061,7 +1061,8 @@ async function load(p){
   $('saved').textContent='Saved ✓';
   say(missing?missing+' file(s) could not be opened.':clips.length?'Swipe the timeline to move. Tap a bar to edit it.':'Tap + to add a video or photo.');
 }
-const androidWeb=!window.Android&&/Android/i.test(navigator.userAgent);
+// Android tablets often ask for the desktop site and call themselves Linux, so touch is checked too.
+const androidWeb=!window.Android&&(/Android/i.test(navigator.userAgent)||(/Linux/i.test(navigator.userAgent)&&matchMedia('(pointer: coarse)').matches));
 if(androidWeb){
   ['new','count','list','proOpen','install','how'].forEach(id=>$(id).remove());
   $('phone').hidden=false;
