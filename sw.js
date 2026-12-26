@@ -1,5 +1,5 @@
 // Online: always get the newest app. Offline: use the saved copy (fonts too).
-const NAME='donut4u-cut-v7';
+const NAME='donut4u-cut-v8';
 const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES)));self.skipWaiting();});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==NAME).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
