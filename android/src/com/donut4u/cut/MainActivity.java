@@ -50,7 +50,16 @@ public class MainActivity extends Activity {
             // Only the app's own page may run here, because it can save files.
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                return !HOST.equals(r.getUrl().getHost());
+                Uri u = r.getUrl();
+                if (HOST.equals(u.getHost())) return false;
+                if ("https".equals(u.getScheme()) && "www.facebook.com".equals(u.getHost())) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, u));
+                    } catch (Exception e) {
+                        android.widget.Toast.makeText(MainActivity.this, "No app can open Facebook", android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }
+                return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
