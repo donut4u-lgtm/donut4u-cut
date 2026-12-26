@@ -73,9 +73,10 @@ nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stro
 <button id="new" class="go">+ New project</button>
 <p id="count"></p><div id="list"></div>
 <button id="proOpen">★ Get Pro</button>
+<div id="phone" hidden><p>On Android phones, use the donut4u Cut app.</p><p>Tap the button below, open the downloaded file, then tap Install.</p></div>
 <a id="apk" class="btn" href="donut4u-cut.apk" download="donut4u-cut.apk" style="margin-top:10px">⬇ Download Android app (APK)</a>
 <button id="install" hidden>Install app on this phone</button>
-<p id="how">To install: tap the browser menu ⋮, then "Add to Home screen" or "Install app". · v9</p>
+<p id="how">To install: tap the browser menu ⋮, then "Add to Home screen" or "Install app". · v10</p>
 </div>
 
 <header><button id="back" aria-label="Home">‹</button><h1>donut4u <span>Cut</span></h1><span id="saved"></span><button id="export" class="go">Export</button></header>
@@ -1061,7 +1062,13 @@ async function load(p){
   $('saved').textContent='Saved ✓';
   say(missing?missing+' file(s) could not be opened.':clips.length?'Swipe the timeline to move. Tap a bar to edit it.':'Tap + to add a video or photo.');
 }
+const androidWeb=!window.Android&&/Android/i.test(navigator.userAgent);
+if(androidWeb){
+  ['new','count','list','proOpen','install','how'].forEach(id=>$(id).remove());
+  $('phone').hidden=false;
+}else if(!window.Android)$('apk').hidden=true;
 (async()=>{
+  if(androidWeb)return;
   try{
     await migrate();
     const code=await get('license');pro=!!code&&await check(code);proBadge();
@@ -1079,9 +1086,9 @@ async function load(p){
 
 if(window.Android)$('apk').hidden=true;
 let installer=null;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e;$('install').hidden=false;$('how').hidden=true;});
-$('install').onclick=async()=>{if(installer){installer.prompt();installer=null;$('install').hidden=true;}};
-if(matchMedia('(display-mode: standalone)').matches)$('how').hidden=true;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();if(androidWeb)return;installer=e;$('install').hidden=false;$('how').hidden=true;});
+if($('install'))$('install').onclick=async()=>{if(installer){installer.prompt();installer=null;$('install').hidden=true;}};
+if($('how')&&matchMedia('(display-mode: standalone)').matches)$('how').hidden=true;
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 
 </script>
