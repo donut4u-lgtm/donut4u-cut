@@ -137,6 +137,22 @@ public class MainActivity extends Activity {
         private OutputStream out;
         private String name;
 
+        // Same phone gives the same ID, also after reinstalling. Only a short hash is shown.
+        @JavascriptInterface
+        public String deviceId() {
+            try {
+                String id = android.provider.Settings.Secure.getString(getContentResolver(),
+                        android.provider.Settings.Secure.ANDROID_ID);
+                byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(("donut4u-cut:" + id).getBytes("UTF-8"));
+                StringBuilder b = new StringBuilder();
+                for (int i = 0; i < 5; i++) b.append(String.format("%02X", hash[i] & 0xff));
+                return b.toString();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
         @JavascriptInterface
         public synchronized boolean begin(String fileName, String type) {
             try {
