@@ -76,7 +76,7 @@ nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stro
 <div id="phone" hidden><p>On Android phones and tablets, use the donut4u Cut app.</p><p>Tap the button below, open the downloaded file, then tap Install.</p></div>
 <a id="apk" class="btn" href="donut4u-cut.apk" download="donut4u-cut.apk" style="margin-top:10px">⬇ Download Android app (APK)</a>
 <button id="install" hidden>Install app on this phone</button>
-<p id="how">To install: tap the browser menu ⋮, then "Add to Home screen" or "Install app". · v12</p>
+<p id="how">To install: tap the browser menu ⋮, then "Add to Home screen" or "Install app". · v13</p>
 </div>
 
 <header><button id="back" aria-label="Home">‹</button><h1>donut4u <span>Cut</span></h1><span id="saved"></span><button id="export" class="go">Export</button></header>
@@ -153,8 +153,7 @@ nav svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stro
 <div class="over" id="proBox" hidden style="z-index:10"><div class="card">
 <h3>donut4u Cut Pro</h3><p id="proWhy"></p>
 <p id="proList">No watermark, unlimited projects, 1080p export, voice recording, product promo maker, shop brand kit and 3-shape export.</p>
-<div id="getApk" hidden><p>Pro is available only on Android phones. On computers and iPhones, donut4u Cut is free with a watermark.</p></div>
-<div id="buy" style="display:contents"><p><b>₱99, one time, for one phone.</b></p>
+<div id="buy" style="display:contents"><p><b>₱99, one time, for one device.</b></p>
 <p>1. Copy your Device ID.</p><div id="devid"></div><button id="copyId">Copy Device ID</button>
 <p>2. Message us, send your Device ID and pay.</p><a class="btn" href="https://www.facebook.com/share/1JnRge76aB/" target="_blank" rel="noopener">Message us on Facebook</a>
 <p>3. Paste the code you receive:</p><input id="code" type="text" aria-label="Unlock code" autocomplete="off">
@@ -979,7 +978,6 @@ async function deviceId(){
   store.set('d4-device',id);await put('device',id);return id;
 }
 async function check(code){
-  if(!window.Android)return false;
   try{
     const bytes=Uint8Array.from(atob(code.replace(/\s/g,'').replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
     const key=await crypto.subtle.importKey('jwk',PUBLIC_KEY,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
@@ -988,8 +986,7 @@ async function check(code){
 }
 async function showPro(why){
   $('proWhy').textContent=why||'';
-  $('buy').hidden=!window.Android;$('proList').hidden=!window.Android;$('getApk').hidden=!!window.Android;
-  if(window.Android)$('devid').textContent=await deviceId();
+  $('devid').textContent=await deviceId();
   $('proBox').hidden=false;
 }
 $('proOpen').onclick=()=>showPro('');
@@ -1066,7 +1063,7 @@ const androidWeb=!window.Android&&(/Android/i.test(navigator.userAgent)||(/Linux
 if(androidWeb){
   ['new','count','list','proOpen','install','how'].forEach(id=>$(id).remove());
   $('phone').hidden=false;
-}else if(!window.Android){$('apk').hidden=true;$('proOpen').hidden=true;}
+}else if(!window.Android)$('apk').hidden=true;
 (async()=>{
   if(androidWeb)return;
   try{
